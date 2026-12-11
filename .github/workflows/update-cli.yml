@@ -14,6 +14,11 @@ on:
         required: true
         type: string
 
+# bumpsnag pushes the bump branch and gh opens the PR, both using GITHUB_TOKEN
+permissions:
+  contents: write
+  pull-requests: write
+
 jobs:
   update-dependencies:
     runs-on: ubuntu-latest
@@ -59,6 +64,13 @@ jobs:
         run: |
           echo "Updating $TARGET_SUBMODULE to version $TARGET_VERSION"
           bundle exec bumpsnag update-submodule "$TARGET_SUBMODULE" "$TARGET_VERSION"
+
+      - name: Check bump branch was pushed
+        run: |
+          if ! git ls-remote --exit-code --heads origin "bumpsnag-$TARGET_SUBMODULE-$TARGET_VERSION" > /dev/null; then
+            echo "ERROR: bumpsnag did not push branch bumpsnag-$TARGET_SUBMODULE-$TARGET_VERSION (already at $TARGET_VERSION, or push failed - see 'Update submodule' step)"
+            exit 1
+          fi
 
       - name: Create pull request
         run: |
