@@ -19,6 +19,7 @@ internal abstract class UploadMappingTask : AbstractUploadTask(), HasAndroidOpti
     abstract val mappingFile: RegularFileProperty
 
     @get:InputDirectory
+    @get:Optional
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val dexClassesDir: DirectoryProperty
 

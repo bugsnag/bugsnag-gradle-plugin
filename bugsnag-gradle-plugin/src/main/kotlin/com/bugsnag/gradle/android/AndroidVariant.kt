@@ -63,9 +63,7 @@ private fun Project.collectVariants(consumer: (variant: AndroidVariant) -> Unit)
                                 variant.artifacts.get(SingleArtifact.MERGED_MANIFEST),
                                 variant.artifacts.get(SingleArtifact.BUNDLE),
                                 getNativeSymbolDirs(variant),
-                                variant.artifacts
-                                    .get(SingleArtifact.OBFUSCATION_MAPPING_FILE)
-                                    .takeIf { isMinifyEnabledFor(variant) },
+                                getObfuscationMappingFile(variant),
                                 output.versionName,
                                 output.versionCode,
                                 variant.applicationId,
@@ -82,9 +80,7 @@ private fun Project.collectVariants(consumer: (variant: AndroidVariant) -> Unit)
                         variant.artifacts.get(SingleArtifact.MERGED_MANIFEST),
                         variant.artifacts.get(SingleArtifact.BUNDLE),
                         getNativeSymbolDirs(variant),
-                        variant.artifacts
-                            .get(SingleArtifact.OBFUSCATION_MAPPING_FILE)
-                            .takeIf { isMinifyEnabledFor(variant) },
+                        getObfuscationMappingFile(variant),
                         null,
                         null,
                         null,
@@ -110,8 +106,21 @@ private fun Project.getNativeSymbolDirs(variant: Variant): Provider<List<Directo
     }
 }
 
-private fun Project.getDexFiles(variant: Variant): Provider<Directory> {
-    return if (isMinifyEnabledFor(variant)) {
+private fun Project.getObfuscationMappingFile(variant: Variant): Provider<RegularFile>? {
+    return when {
+        // DexGuard writes its mapping outside of the AGP artifact location, so AGP's
+        // OBFUSCATION_MAPPING_FILE would point at a file that is never produced
+        hasDexguardPlugin() -> getDexguardMappingFile(variant.name)
+        isMinifyEnabledFor(variant) -> variant.artifacts.get(SingleArtifact.OBFUSCATION_MAPPING_FILE)
+        else -> null
+    }
+}
+
+private fun Project.getDexFiles(variant: Variant): Provider<Directory>? {
+    return if (hasDexguardPlugin()) {
+        // DexGuard replaces R8, so the R8 dex output directory does not exist
+        null
+    } else if (isMinifyEnabledFor(variant)) {
         layout.buildDirectory.dir("intermediates/dex/${variant.name}/minify${variant.name.capitalise()}WithR8/")
     } else {
         layout.buildDirectory.dir("intermediates/dex/${variant.name}/mergeExtDex${variant.name.capitalise()}/")
