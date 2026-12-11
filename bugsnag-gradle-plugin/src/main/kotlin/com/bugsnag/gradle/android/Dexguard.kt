@@ -19,7 +19,7 @@ internal fun Project.getDexguardMappingFile(variantName: String): Provider<Regul
         val candidates = listOf(
             "outputs/dexguard/mapping/$variantName/mapping.txt",
             "outputs/dexguard/mapping/apk/$variantName/mapping.txt",
-            "outputs/dexguard/mapping/bundle/$variantName/mapping.txt",
+            "outputs/dexguard/mapping/bundle/$variantName/mapping.txt"
         ).map { buildDir.file(it) }
 
         candidates.firstOrNull { it.asFile.exists() } ?: candidates.first()
