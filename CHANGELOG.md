@@ -1,5 +1,11 @@
 # Changelog
 
+## TBD
+
+### Dependencies
+
+- Update bugsnag-cli to [v3.10.9](https://github.com/bugsnag/bugsnag-cli/releases/tag/v3.10.9)
+
 ## 1.2.1 (2026-11-11)
 
 ### Enhancements
