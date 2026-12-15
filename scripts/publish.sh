@@ -29,7 +29,17 @@ mkdir -p "$GRADLE_DIR"
 } >> "$GRADLE_PROPERTIES"
 
 # === Build, Publish and Close===
-./gradlew clean publishPlugins publishAllPublicationsToOssrhStagingRepository --no-daemon --max-workers=1
+# The Gradle Plugin Portal rejects a version that is already published, so set
+# SKIP_PLUGIN_PORTAL=true to retry only the Maven Central upload after it failed.
+GRADLE_TASKS=(clean)
+if [[ "${SKIP_PLUGIN_PORTAL:-}" == "true" ]]; then
+  echo "--- SKIP_PLUGIN_PORTAL=true: skipping publishPlugins, publishing to Maven Central only"
+else
+  GRADLE_TASKS+=(publishPlugins)
+fi
+GRADLE_TASKS+=(publishAllPublicationsToOssrhStagingRepository)
+
+./gradlew "${GRADLE_TASKS[@]}" --no-daemon --max-workers=1
 
 echo "--- Closing staging repository"
 echo "Fetching staging repositories..."
