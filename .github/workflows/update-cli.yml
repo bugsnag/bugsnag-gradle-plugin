@@ -14,6 +14,11 @@ on:
         required: true
         type: string
 
+# bumpsnag pushes the bump branch and gh opens the PR, both using GITHUB_TOKEN
+permissions:
+  contents: write
+  pull-requests: write
+
 jobs:
   update-dependencies:
     runs-on: ubuntu-latest
@@ -26,6 +31,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: next
+          # bumpsnag runs `git checkout <version>` inside the submodule, so it must be cloned
+          submodules: true
 
       - name: Check branch
         run: |
@@ -55,10 +62,25 @@ jobs:
           ruby-version: 3.3
           bundler-cache: true
 
+      # bumpsnag does not fetch before checking out the tag, and hides git errors
+      - name: Fetch submodule tags
+        run: git -C "$TARGET_SUBMODULE" fetch --tags
+
+      # bumpsnag commits with `git add .`; keep setup-ruby's bundle (vendor/, .bundle/) out of the bump commit
+      - name: Exclude Ruby bundle from commit
+        run: printf 'vendor/\n.bundle/\n' >> .git/info/exclude
+
       - name: Update submodule
         run: |
           echo "Updating $TARGET_SUBMODULE to version $TARGET_VERSION"
           bundle exec bumpsnag update-submodule "$TARGET_SUBMODULE" "$TARGET_VERSION"
+
+      - name: Check bump branch was pushed
+        run: |
+          if ! git ls-remote --exit-code --heads origin "bumpsnag-$TARGET_SUBMODULE-$TARGET_VERSION" > /dev/null; then
+            echo "ERROR: bumpsnag did not push branch bumpsnag-$TARGET_SUBMODULE-$TARGET_VERSION (already at $TARGET_VERSION, or push failed - see 'Update submodule' step)"
+            exit 1
+          fi
 
       - name: Create pull request
         run: |
@@ -66,5 +88,4 @@ jobs:
           gh pr create -B next \
             -H "bumpsnag-$TARGET_SUBMODULE-$TARGET_VERSION" \
             --title "Update $TARGET_SUBMODULE to version $VERSION_DISPLAY" \
-            --body 'Created by bumpsnag' \
-            --reviewer joshedney
+            --body 'Created by bumpsnag'

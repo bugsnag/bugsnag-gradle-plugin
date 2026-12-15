@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.2.2 (2026-12-15)
+
+### Dependencies
+
+- Update bugsnag-cli to [v3.10.9](https://github.com/bugsnag/bugsnag-cli/releases/tag/v3.10.9)
+
+### Bug Fixes
+
+- Upload DexGuard mapping files from DexGuard's output directory (`build/outputs/dexguard/mapping/…`) [#97](https://github.com/bugsnag/bugsnag-gradle-plugin/pull/97)
+
 ## 1.2.1 (2026-11-11)
 
 ### Enhancements

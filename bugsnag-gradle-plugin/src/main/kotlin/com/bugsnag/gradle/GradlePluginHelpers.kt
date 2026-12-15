@@ -10,6 +10,8 @@ import com.bugsnag.gradle.android.UploadMappingTask
 import com.bugsnag.gradle.android.UploadNativeSymbolsTask
 import com.bugsnag.gradle.android.configureFrom
 import com.bugsnag.gradle.android.from
+import com.bugsnag.gradle.android.hasDexguardPlugin
+import com.bugsnag.gradle.android.isDexguardTaskFor
 import com.bugsnag.gradle.dsl.VariantConfiguration
 import com.bugsnag.gradle.util.wireFinalizer
 import org.gradle.api.Project
@@ -148,6 +150,11 @@ internal fun registerProguardMappingTask(
                 }
                 buildUuidResolver.value?.let {
                     task.buildUuid.set(it)
+                }
+                if (target.hasDexguardPlugin()) {
+                    // the DexGuard mapping file is not an AGP artifact, so there is no implicit
+                    // dependency on the task that writes it
+                    task.mustRunAfter(target.tasks.matching { isDexguardTaskFor(it.name, variant.name) })
                 }
             }
         }
