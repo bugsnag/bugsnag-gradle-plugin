@@ -3,7 +3,8 @@
 set -euo pipefail
 
 # === Variables ===
-GRADLE_DIR="$HOME/.gradle"
+# Gradle reads GRADLE_USER_HOME when it is set, not $HOME/.gradle
+GRADLE_DIR="${GRADLE_USER_HOME:-$HOME/.gradle}"
 KEY_FILE="$HOME/temp_key"
 KEY_RING="$HOME/publishKey.gpg"
 GRADLE_PROPERTIES="$GRADLE_DIR/gradle.properties"
@@ -28,10 +29,58 @@ mkdir -p "$GRADLE_DIR"
   echo "gradle.publish.secret=$GRADLE_PUBLISH_SECRET"
 } >> "$GRADLE_PROPERTIES"
 
-# === Build, Publish and Close===
+# === Signing ===
+# The macOS agents set up their own test signing key. -P has the highest precedence of
+# any Gradle property source, so these pick the release key over anything the agent sets.
+# (The password stays in gradle.properties; if it is overridden, signing fails loudly.)
+SIGNING_ARGS=("-Psigning.keyId=$KEY_ID" "-Psigning.secretKeyRingFile=$KEY_RING")
+GRADLE_FLAGS=(--no-daemon --max-workers=1)
+
+# Fails unless every .asc under build/ was made by the release key ($KEY_ID).
+verify_signatures() {
+  echo "--- Checking signatures were made by key $KEY_ID"
+  local gpg_bin
+  gpg_bin=$(command -v gpg || command -v gpg1 || true)
+  if [[ -z "$gpg_bin" ]]; then
+    echo "ERROR: gpg not found, cannot check which key signed the artifacts" >&2
+    exit 1
+  fi
+
+  local want gpg_home count=0 bad=0 file id
+  want=$(echo "$KEY_ID" | tr '[:lower:]' '[:upper:]')
+  gpg_home=$(mktemp -d)  # empty keyring: only reading packets, never the agent's keys
+
+  while IFS= read -r file; do
+    count=$((count + 1))
+    id=$("$gpg_bin" --homedir "$gpg_home" --list-packets "$file" 2>/dev/null \
+      | sed -n 's/.*keyid \([0-9A-Fa-f]*\).*/\1/p' | head -n 1 | tr '[:lower:]' '[:upper:]')
+    if [[ -n "$id" && "$id" == *"$want" ]]; then
+      echo "  ok   $id  $file"
+    else
+      echo "  BAD  ${id:-unreadable}  $file" >&2
+      bad=$((bad + 1))
+    fi
+  done < <(find . -path ./bugsnag-cli -prune -o -path '*/build/*' -name '*.asc' -print)
+  rm -rf "$gpg_home"
+
+  if [[ "$count" -eq 0 ]]; then
+    echo "ERROR: no .asc signature files found under build/" >&2
+    exit 1
+  fi
+  if [[ "$bad" -gt 0 ]]; then
+    echo "ERROR: $bad of $count signatures were not made by release key $KEY_ID; not publishing" >&2
+    exit 1
+  fi
+}
+
+# === Build and sign, then check before anything is uploaded ===
+./gradlew clean publishToMavenLocal "${SIGNING_ARGS[@]}" "${GRADLE_FLAGS[@]}"
+verify_signatures
+
+# === Publish ===
 # The Gradle Plugin Portal rejects a version that is already published, so set
 # SKIP_PLUGIN_PORTAL=true to retry only the Maven Central upload after it failed.
-GRADLE_TASKS=(clean)
+GRADLE_TASKS=()
 if [[ "${SKIP_PLUGIN_PORTAL:-}" == "true" ]]; then
   echo "--- SKIP_PLUGIN_PORTAL=true: skipping publishPlugins, publishing to Maven Central only"
 else
@@ -39,7 +88,9 @@ else
 fi
 GRADLE_TASKS+=(publishAllPublicationsToOssrhStagingRepository)
 
-./gradlew "${GRADLE_TASKS[@]}" --no-daemon --max-workers=1
+./gradlew "${GRADLE_TASKS[@]}" "${SIGNING_ARGS[@]}" "${GRADLE_FLAGS[@]}"
+# Check again in case anything was re-signed, before the staging repository is closed
+verify_signatures
 
 echo "--- Closing staging repository"
 echo "Fetching staging repositories..."
