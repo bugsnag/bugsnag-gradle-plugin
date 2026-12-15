@@ -31,6 +31,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: next
+          # bumpsnag runs `git checkout <version>` inside the submodule, so it must be cloned
+          submodules: true
 
       - name: Check branch
         run: |
@@ -59,6 +61,14 @@ jobs:
         with:
           ruby-version: 3.3
           bundler-cache: true
+
+      # bumpsnag does not fetch before checking out the tag, and hides git errors
+      - name: Fetch submodule tags
+        run: git -C "$TARGET_SUBMODULE" fetch --tags
+
+      # bumpsnag commits with `git add .`; keep setup-ruby's bundle (vendor/, .bundle/) out of the bump commit
+      - name: Exclude Ruby bundle from commit
+        run: printf 'vendor/\n.bundle/\n' >> .git/info/exclude
 
       - name: Update submodule
         run: |
